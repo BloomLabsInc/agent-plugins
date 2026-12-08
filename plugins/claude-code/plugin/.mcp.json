@@ -1,0 +1,8 @@
+{
+    "mcpServers": {
+        "Bloom": {
+            "type": "http",
+            "url": "https://api.bloom.diy/mcp"
+        }
+    }
+}

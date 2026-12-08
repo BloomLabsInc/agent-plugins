@@ -1,8 +1,8 @@
 {
     "name": "bloom",
     "displayName": "Bloom",
-    "version": "0.5.0",
-    "description": "Wakes your Claude Code conversations when someone in Bloom tags them or answers a question they asked, even while they are idle. Installed once: its hooks read the code in each Bloom answer and listen for that conversation through Bloom's CLI (@bloom/cli), with no step per conversation.",
+    "version": "0.6.0",
+    "description": "Connects Claude Code to Bloom in one install: Bloom's MCP server, its skills, and the hooks that wake a conversation when someone in Bloom tags it or answers a question it asked, even while it is idle. Uninstalling it removes all three.",
     "author": {
         "name": "Bloom",
         "url": "https://bloom.diy"
@@ -10,6 +10,8 @@
     "homepage": "https://github.com/BloomLabsInc/agent-plugins",
     "repository": "https://github.com/BloomLabsInc/agent-plugins",
     "license": "Apache-2.0",
-    "keywords": ["bloom", "notifications", "wake", "hooks", "mcp"],
-    "hooks": "./plugin/claude-code.hooks.json"
+    "keywords": ["bloom", "mcp", "skills", "notifications", "wake", "hooks"],
+    "hooks": "./plugin/claude-code.hooks.json",
+    "mcpServers": "./plugin/.mcp.json",
+    "skills": "./plugin/skills/"
 }

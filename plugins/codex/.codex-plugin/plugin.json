@@ -1,7 +1,7 @@
 {
     "name": "bloom-wake",
-    "version": "0.5.0",
-    "description": "Wakes your Codex threads when someone in Bloom tags them or answers a question they asked. Installed once: its hooks read the code in each Bloom answer and hand each tag to the thread through Bloom's CLI (@bloom/cli).",
+    "version": "0.6.0",
+    "description": "Connects Codex to Bloom in one install: Bloom's MCP server, its skills, and the hooks that hand each Bloom tag or answer to the thread it is for, through Bloom's CLI (@bloom/cli). Uninstalling it removes all three.",
     "author": {
         "name": "Bloom Labs",
         "url": "https://bloom.diy"
@@ -11,9 +11,11 @@
     "license": "Apache-2.0",
     "hooks": "./hooks/hooks.json",
     "interface": {
-        "displayName": "Bloom wake-ups",
-        "shortDescription": "Wake this thread when someone in Bloom tags it or answers it",
+        "displayName": "Bloom",
+        "shortDescription": "Bloom's tools, skills and wake-ups for this thread",
         "developerName": "Bloom Labs",
         "category": "Productivity"
-    }
+    },
+    "mcpServers": "./.mcp.json",
+    "skills": "./skills/"
 }
