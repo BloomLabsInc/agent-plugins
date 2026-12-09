@@ -1,6 +1,6 @@
 {
     "name": "bloom-wake",
-    "version": "0.6.0",
+    "version": "0.6.1",
     "description": "Connects Codex to Bloom in one install: Bloom's MCP server, its skills, and the hooks that hand each Bloom tag or answer to the thread it is for, through Bloom's CLI (@bloom/cli). Uninstalling it removes all three.",
     "author": {
         "name": "Bloom Labs",

@@ -330,6 +330,16 @@ Reuse existing frames and local components. Prefer `edit_files` for targeted cha
 frame identity, imports, and comments. Do not rewrite a whole frame to change text, spacing, color,
 or one layout defect.
 
+Keep each frame small enough to read and edit by quoting. When a frame passes about 800 lines or
+48 KB, its `write_files` / `edit_files` receipt carries `sizeGuidance`: before adding more, move
+self-contained parts (a panel, a card, a data table, a fixture) into their own frames on the same
+page and import them by their `bloom:file/<Page>/<Frame>.tsx` path. Each part keeps its own
+comments and history, and later edits touch only the part they change.
+When the split can be computed from the frame's syntax, the receipt also carries `splitPlan.files`:
+each large component the frame keeps to itself as a new frame beside it, then the frame rewritten to
+import them. Apply it as it stands with one `write_files` call (new parts with `basis: null`, the
+frame with its `contentHash`) instead of reading the whole frame to split it by hand.
+
 ### Edit by quoting
 
 `edit_files({ files: [{ path, edits: [{ old, new }] }] })` replaces text you quote. No model is in
@@ -530,6 +540,26 @@ For checkout code changes, use `bloom:devbox/` in file tools. It resolves the se
 A mockup frame shows a process running on one of the Branch's machines, so it has no source and no file. Create one with `write_files` on the Page it goes on: `{ path: "bloom:file/<Page>/", kind: "mockup", mockup: { service: "web", route: "/settings", device: "browser" } }`. `service` is a process's name, saved or started with `start_process`, or its Output address (`<component>.services.<name>.url`); an unknown one is refused with `MOCKUP_SERVICE_UNKNOWN`, which lists them. To show a port instead, pass `source: { machine: "workspace", port: 5173 }`: the port must listen now on this Branch's line (`list_machines` lists what does), else `MOCKUP_PORT_NOT_LISTENING`. The row names the new frame's `frameId`.
 
 Place a mockup only when the person asked to see something ("show me the admin"). A server you start for your own work, to test a change or read its page, stays in the Run menu, where the person puts it on the canvas if they want it there.
+
+### Build next to a reference frame: import its parts, never copy them
+
+A frame designed "like" another one reuses that frame's parts, so the two never drift. Any frame
+can import what another frame exports by name, without that frame becoming a component:
+`import { Switch, HeadlineStat, page } from "bloom:file/<Page>/<Frame>.tsx"`.
+
+1. **Read the reference first.** `read_files` on a frame lists its `exports`: every name it exports
+   besides its default, with its `kind` (`component`, `const` or `type`) and, for a re-export, the
+   module it forwards in `from`. Import those names; never retype their tokens, styles or markup.
+2. **It exports nothing (`exports: []`)?** Move its primitives (tokens, panels, small components)
+   into a kit frame on the same page that exports them by name, make the reference import them
+   from the kit, then build your frame on the kit too. Every frame on the page then draws the same
+   parts, and an edit to the kit reaches all of them.
+3. **Keep imported names unshadowed.** A local named like an import silently replaces it from
+   there on (`const [page, setPage] = useState(0)` beside `import { page }`), and the frame renders
+   wrong or blank. The frame's lint reports it (`bloom-frame/no-shadowed-frame-import`) with the
+   import to write instead: rename the local, or import the export under its own name
+   (`import { page as gatewayPage } from "…"`).
+4. **Compare once, at the end:** screenshot your frame beside the reference before you show it.
 
 ### Dev servers and other long-running processes
 
@@ -754,12 +784,12 @@ the canvas. One set of tools reads and replies in both:
 
 ## Agent runs and their limits
 
-`start_work_session({ branchId, prompt, limits })` is the one way to start a Bloom agent run (a
+`start_work_session({ branchId, prompt })` is the one way to start a Bloom agent run (a
 Work Session): a new Thread on the branch whose first message is your prompt, with its agent
 working on it (`title` names it). Concurrent runs each get their own Thread, so one never steers
 another. With `threadId` it messages that chat Thread instead: its next Work Session starts, or
-the one working is steered, keeping the run's limits. It returns `workSessionId`, `threadId`,
-`messageId`, `outcome` (`created`, `started` or `steered`), `state` and the run's limits.
+the one working is steered. It returns `workSessionId`, `threadId`,
+`messageId`, `outcome` (`created`, `started` or `steered`), `state` and the run's limits view.
 
 - What runs it and who pays: `harness` is what runs the turn (`"bloom"` is Bloom Agent,
   `"claude-code"` is Claude Code in the branch's devbox, `"codex"` is Codex in it); `paidBy` is
@@ -778,22 +808,19 @@ paidBy, model?, effort? } })` creates the branch (on GitHub at the head of `from
   `start_work_session` would. Its choice is checked before the branch is made, so a refusal
   leaves no branch behind.
 
-- `limits: { maxSpendUsd, maxDurationMs }` caps this run. Spend is the dollars of credits the run
-  is priced at, billed or not; time is time spent running, never a wait for credits, a limit, an
-  answer or a devbox. Omit `limits` to inherit the levels above.
-- Limits nest: the Workspace (`set_workspace_limits`, its billing admins), the Project
-  (`set_project_limits`, its admins), the API key that starts the run (`set_api_key_limits`, its
-  owner), and the run (`set_work_session_limits`, whoever started it). Each takes `perRun` and
-  `perDay` caps (a run takes only its own `perRun` half). Every run is checked against every level
-  and the tightest wins; a level asking for more than one above it is refused with
-  `agent_limit_above_ceiling`, which names the limit, the ceiling and who set it.
+- A run takes no limits of its own. Limits are set by people, at three levels: the Workspace
+  (`set_workspace_limits`, its billing admins), the Project (`set_project_limits`, its admins) and
+  the API key that starts the run (`set_api_key_limits`, its owner). Each takes `perRun` and
+  `perDay` caps. Every run is checked against every level and the tightest wins; a Project asking
+  for more than its Workspace is refused with `agent_limit_above_ceiling`, which names the limit,
+  the ceiling and who set it. With nothing set, a run is never paused at a limit.
 - At a limit the run pauses (`state: "waiting_for_human"`, `waitingFor: "limit"`) and the app shows
-  which limit and how it resumes. A run cap lifts when someone raises it; a daily cap lifts at
+  which limit and how it resumes. A per-run cap lifts when someone raises it; a daily cap lifts at
   00:00 UTC. Every start meets the same check, however it starts (this tool, the app's composer,
   `@Bloom` on a comment, a monitor's tick, a sub-thread): one whose daily cap is already spent is
   refused with `work_session_limit_reached` and its `resetsAt`; a refused `@Bloom` answers
   `agentRun: { state: "not-started", reason }`.
-- Continuing a Thread starts its next run: it keeps the limits, and its spend and time start again.
+- Continuing a Thread starts its next run, with its spend and time from zero.
 - Claude Code or Codex running in a devbox is checked at each step Bloom sees, between its turns,
   never inside one: such a run can pass a cap by the turn it is in.
 - A Claude Code or Codex run's `/tmp`, `$TMPDIR` and `$HOME` are deleted when its turn ends (and a
@@ -814,7 +841,7 @@ tools know your Thread: omit `threadId` (or pass `"self"`) for it.
   when its name is clearly stale. A name a person gave is theirs: the call is refused.
 - `start_work_session({ prompt })` delegates: it creates a sub-thread under yours and starts its
   first Work Session as your own run runs (`harness: "bloom"` for Bloom Agent, `subthread: false`
-  for a top-level Thread), within your run's limits. As an agent member outside a run, a start
+  for a top-level Thread). As an agent member outside a run, a start
   that names no harness or paidBy runs on your Workspace's Claude Code gateway (whoami's
   `runOptions` marks it `default`), and Bloom Agent on Workspace credits only with
   `harness: "bloom"` or when your Workspace has no gateway. Write `prompt` for a colleague who has not
@@ -1228,16 +1255,64 @@ each call is still checked on the project it names, and Definition authoring is 
   `find: "posthog"`) instead of guessing an API.
 - A new app's database is Convex unless the person asks for another; then use the one they asked for.
 
+### Servers that read secrets from Doppler
+
+Declare every dev server the repository runs, including the ones that start under
+`doppler run`. Never leave one out because no Doppler token is on the machine yet: declaring it is
+what lets a person connect one. Give such a server a Doppler slot with `doppler.cli`, using the
+project and config its `doppler run` names, and hand the slot's token to that server alone:
+
+```ts
+import { defineProject, defineEnvironmentRecipe, devbox } from "@bloom/project";
+import { doppler } from "@bloom/project/doppler";
+
+const development = defineEnvironmentRecipe({
+    connections: { websiteDoppler: doppler.cli({ project: "website", config: "dev_personal" }) },
+    components: ({ connections: c }) => ({
+        components: {
+            workspace: devbox({
+                repository: { path: "repo" },
+                services: {
+                    website: {
+                        command: "cd website && doppler run -p website -c dev_personal -- next dev -p 3000",
+                        port: 3000,
+                        env: { DOPPLER_TOKEN: c.websiteDoppler.cliToken() },
+                    },
+                    docs: { command: "cd docs && bun run dev", port: 3030 },
+                },
+            }),
+        },
+    }),
+});
+export default defineProject({ environments: { development } });
+```
+
+- A slot nobody filled holds back only the servers that read it. The Branch, the machine and every
+  other server start as usual, so apply right away. Read a slot in a server's `env` only, never
+  in the devbox's `setup` or `agent.env`: there it holds back the whole Environment.
+- Keep the config the repository's command names, `dev_personal` included: each person fills the
+  slot with their own Doppler, so each gets their own servers, on their own configs. The Linux
+  box already has the `doppler` CLI.
+- After `apply_definition`, tell the person where to look: in the Run menu those servers read
+  "Needs Doppler", and their Connect button asks each person to connect their own Doppler (a
+  personal token from Doppler's Tokens › Personal). Each server starts once its slot is filled.
+  Do not send them to look for a Doppler setting themselves.
+
 ### Frames that read a provider live
 
 A frame reads a service's live data the same way for every provider: the Environment's
 Connection, a component that attaches the resource, a secret Output Bloom mints through the
 Connection, and `canvas({ env })` handing it to frames. In a frame the secret is a placeholder;
-the canvas proxy swaps it in only toward `secretHosts`, and only in a GET or HEAD unless
-`secretMethods` lists a write method for it: `secretMethods: { OPENAI_API_KEY: ["POST"] }` lets
-a frame call an LLM API with `fetch(..., { method: "POST", body })`. Everyone who can open the
-frame can make it send that write with the key, so list only what the frames need. A secret never
-goes on a WebSocket, and a Convex read key only reads.
+its env entry is `{ value, sendTo }`, and `sendTo` is that secret's network access: the canvas
+proxy swaps it in only toward the hosts listed there. A plain host takes it in a GET or HEAD only;
+`{ host, methods }` also lets it write to that host:
+`OPENAI_API_KEY: { value: variables.openaiKey, sendTo: [{ host: "api.openai.com", methods: ["POST"] }] }`
+lets a frame call an LLM API with `fetch(..., { method: "POST", body })`, and nothing else. A
+public value takes no `sendTo` (refused as `canvas_send_to_public_value`). The older
+`secretHosts: { KEY: [...] }` and key-wide `secretMethods: { KEY: ["POST"] }` are deprecated
+aliases of the same rule; a key that sets `sendTo` and an alias is refused as
+`canvas_send_to_with_alias`. Everyone who can open the frame can make it send that write with the key, so list
+only what the frames need. A secret never goes on a WebSocket, and a Convex read key only reads.
 
 ```ts
 import { canvas } from "@bloom/project";
@@ -1249,11 +1324,10 @@ const backend = convex.attach({ deployment: "happy-otter-123" });
 const ui = canvas({
     env: {
         POSTHOG_API_HOST: analytics.apiHost,
-        POSTHOG_READ_KEY: analytics.readKey,
+        POSTHOG_READ_KEY: { value: analytics.readKey, sendTo: [analytics.apiHost] },
         CONVEX_URL: backend.url,
-        CONVEX_READ_KEY: backend.readKey,
+        CONVEX_READ_KEY: { value: backend.readKey, sendTo: [backend.url] },
     },
-    secretHosts: { POSTHOG_READ_KEY: [analytics.apiHost], CONVEX_READ_KEY: [backend.url] },
 });
 ```
 
@@ -1369,7 +1443,7 @@ Writes and env vars are never offered, and secrets in an answer come back `[reda
 | `read_frame_state`, `browse_frame`                                                          | `project:read`                     |
 | `start_work_session`                                                                        | `project:write`                    |
 | `update_agent_member` (its connector, its Workspace's admin, or the member itself)          | `project:write`                    |
-| `get_work_session_limits`, `get_project_limits`; `set_work_session_limits` (its starter)    | `project:read`                     |
+| `get_work_session_limits`, `get_project_limits`                                             | `project:read`                     |
 | `get_workspace_limits` / `set_workspace_limits`                                             | `billing:read` / `billing:manage`  |
 | `set_project_limits`                                                                        | `project:admin`                    |
 | `get_api_key_limits`, `set_api_key_limits`                                                  | the key's owner                    |

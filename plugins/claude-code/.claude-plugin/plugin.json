@@ -1,7 +1,7 @@
 {
     "name": "bloom",
     "displayName": "Bloom",
-    "version": "0.6.0",
+    "version": "0.6.1",
     "description": "Connects Claude Code to Bloom in one install: Bloom's MCP server, its skills, and the hooks that wake a conversation when someone in Bloom tags it or answers a question it asked, even while it is idle. Uninstalling it removes all three.",
     "author": {
         "name": "Bloom",
