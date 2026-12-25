@@ -520,7 +520,7 @@ changed recently. Two things about it are easy to misread:
     To locate an edit target in a large file, do not read the whole file: pass `find` (literal, case-sensitive) to get only the lines that contain it as `matches: [{ line, text }]` — at most 50, with `findTruncated: true` when more matched, and a line longer than 400 characters cut around the match (`column` says where the cut starts). Then read just that range with `startLine` / `endLine`. A `find` or line-range read leaves out element locators (`elementsOmitted: true`; add `query` to get them). The envelope's `verification` lists the files you read; `otherFilesWithErrors` only counts the branch's other failing files.
 
 4. Set a subject-specific design direction and choose the smallest useful set of Frames.
-5. Before your first write, call `begin_work({ sessionName, model, intent, targets })`. `intent` is what the user asked for, in their words (up to 2,000 characters); `sessionName` is your conversation's title, the same one the comment tools take (see _Threads: comments and the Bloom chat_); `model` is the exact model you are running, in AI SDK provider/model form (`anthropic/claude-opus-5-5`, `openai/gpt-6.1-sol`), never an alias such as `opus` or a display name. History and each frame's contributors show it beside your session name on every change the work makes; if you switch models, call `begin_work` again with the new one: like a steer, it ends this work and opens the next, with a new `workId`. Optional `targets` list the frames you are about to make, `{ path, operation: "create" | "update" }`, so collaborators see them on the canvas; pass `canvasPageId` for a new frame when the branch has multiple pages. It returns a `workId`.
+5. Before your first write, call `begin_work({ sessionName, model, intent, targets })`. `intent` is what the user asked for, in their words (up to 2,000 characters); `sessionName` is your conversation's title, the same one the comment tools take (see _Threads: comments and the Bloom chat_); `model` is the exact model you are running, in AI SDK provider/model form (`anthropic/claude-opus-5-6`, `openai/gpt-6.1-sol`), never an alias such as `opus` or a display name. History and each frame's contributors show it beside your session name on every change the work makes; if you switch models, call `begin_work` again with the new one: like a steer, it ends this work and opens the next, with a new `workId`. Optional `targets` list the frames you are about to make, `{ path, operation: "create" | "update" }`, so collaborators see them on the canvas; pass `canvasPageId` for a new frame when the branch has multiple pages. It returns a `workId`.
 6. Pass that `workId` on every write: `write_files`, `edit_files`, `delete_files`, `move_frames`, `copy_files` and `create_canvas_page`. A write without it is refused with `MCP_WORK_REQUIRED` and writes nothing. When the user steers ("also make the headline shorter") or gives you a new task in the same session, call `begin_work` again with the new intent: it ends this work and returns a new `workId`, which you use from then on. A write that still names the old `workId` lands on the new work, so nothing in flight is lost. History lists each work with its intent. After a restart, pass the `workId` to `begin_work` to continue: it opens the next work with that intent. Create or update frames in coherent visual groups; the canvas shows preparation before a write call, applying during the call, and the actual result afterward.
 7. Run the screenshot → critique → targeted patch loop for each meaningful changed frame. When done, call `finish_work({ workId, outcome: "completed" })`; use `outcome: "abandoned"` if you stop. A work with no call for 2 hours ends on its own, shown as ended rather than finished.
 8. Post a concise review comment on each verified frame, pinned to the element it is about (`browse_frame` → `anchor` → `create_thread`; see _Pin the comment where the reader should look_). Incorporate feedback by listing comments, rereading the target frame, and editing surgically. Come back for replies until every thread you opened is resolved (see _Comments are the review loop_).
@@ -563,7 +563,7 @@ can import what another frame exports by name, without that frame becoming a com
 
 ### Dev servers and other long-running processes
 
-Start a dev server, a watcher or Storybook with `start_process({ machine: "workspace", name, command, port? })`, never as `cmd &` in your shell: Bloom supervises it, so it outlives your turn and your session, records its exit, keeps its output for `read_logs` and opens its port to the preview proxy. It runs until the machine sleeps and is not kept for other Branches: the person keeps it from the Run menu. Call `list_machines` first: the server may already run, saved in the Definition or started earlier, and a port someone left listening shows under `ports`. A process that exited keeps its last command, so `start_process` with its name alone starts it again; `read_logs` says why it exited. Stop only what you started, or what the person asked you to stop.
+Start a dev server, a watcher or Storybook with `start_process({ machine: "workspace", name, command, port? })`, never as `cmd &` in your shell: Bloom supervises it, so it outlives your turn and your session, records its exit, keeps its output for `read_logs` and opens its port to the preview proxy. While a command (one with no port) runs it keeps the machine awake, so a long one (a typecheck, a commit's hooks, a push) finishes and `read_logs` can read it, at most 2 hours from its start (`list_machines`' `keepsAwakeUntil`); a server (one with a port) keeps nothing awake, so the machine sleeps once idle. Once the machine sleeps it reads stopped with `stoppedBy: "machine_sleep"`. It is not kept for other Branches: the person keeps it from the Run menu. Call `list_machines` first: the server may already run, saved in the Definition or started earlier, and a port someone left listening shows under `ports`. A machine reading `falling_asleep` is being saved to sleep; `start_process` still starts there in the same call (it stops an idle sleep that is still saving, or waits out its pause and wakes the machine). A process that exited keeps its last command, so `start_process` with its name alone starts it again; `read_logs` says why it exited. Stop only what you started, or what the person asked you to stop.
 
 Create reusable dependencies before their consumers. Choose a readable, ID-free filename on an existing Page and create with `basis: null`. Import that canonical path directly from the consumer. No promotion tool or separate component namespace exists.
 
@@ -749,7 +749,9 @@ the canvas. One set of tools reads and replies in both:
   `list_notifications({ branchId, sessionName, unread: true })` before you go on; `session.next`
   names that call only when your tags changed, not on every answer while they wait. To hand another
   session work, tag it in a comment thread or a chat Thread: `mentions: [{ session: "<its name>" }]`.
-  Its watch wakes with that Thread, so it answers there; a session tag never starts Bloom.
+  It wakes with that Thread and answers there: an outside session through its watch, a Bloom
+  agent's session in its next turn, exactly the same. A session tag never starts a new Bloom agent;
+  only `"bloom"` does.
 - **What changed since your last answer.** A comment tool's answer carries `session.since` when
   someone wrote on a thread you read or posted in and you have not been shown it yet: `threads`
   (`threadId`, `messages`, `by`), then `next` names the `list_threads({ threadIds })` call that
@@ -831,6 +833,16 @@ paidBy, model?, effort? } })` creates the branch (on GitHub at the head of `from
   holds the scope.
 - `get_work_session_limits({ workSessionId })` reads a run's `spendUsd` and `durationMs`
   (`{ used, max, left, setBy }`), today's spend at each level, and the limit it `reached`.
+- An AI employee running its own agent loop in its own sandbox calls its model through its
+  Workspace's AI gateway with `open_model_grant({ paidBy, model, api?, ttlSeconds? })`: `paidBy`
+  from whoami's `runOptions` (a gateway), `model` any model that gateway reported serving, exactly
+  as it lists it. The answer's `baseUrl` and `token` are an OpenAI-compatible (`api: "openai-chat"`)
+  or Anthropic endpoint on Bloom for that model alone, until `expiresAt`; Bloom places the gateway's
+  key, which you never hold, and the gateway pays. The start's own refusals apply
+  (`RUN_PAID_BY_UNUSABLE` with your `runOptions`, `RUN_PAID_BY_NOT_OFFERED` for
+  `workspace_credits`, `WORK_SESSION_MODEL_UNAVAILABLE` listing what the gateway serves). A refused
+  call answers `x-should-retry: false` and names itself in `x-bloom-model-grant-outcome`; nothing is
+  retried or paid another way.
 
 ## Threads you run in, and the ones you start
 
@@ -900,7 +912,9 @@ the rows you are shown become read for you: poll with `list_notifications({ unre
 only the new ones. A tag on one of your sessions is there too, naming the session (`sessionName`):
 answer as that session. A person's own client (their key or OAuth connection) never marks anything read
 in that person's Bloom Inbox, so their rows stay unread until they open them there. An agent member
-that can receive HTTPS requests should not poll: call `update_wake_webhook({ url })` once, and each
+that can receive HTTPS requests should not poll: call `update_wake_webhook({ url })` once, right
+after connecting (with `authorization` when the receiver wants its own key, as a Grok Bot routine's
+webhook trigger does: `authorization: "Bearer <key>"`), and each
 row of your inbox arrives at once as a signed POST (Standard Webhooks headers; the secret is
 returned once): `comment.mention` for a tag or an answer to your question, `comment.reply` for a
 person's reply in a thread you are in or a person's new thread on a frame you wrote, each carrying
@@ -918,8 +932,8 @@ agent; threads people open on your frames are feedback for you, as above.
 message, and each doing the work means duplicate replies, frames and reports. Before you start,
 react to the ask with `react_message({ messageId, emoji: "👀" })`. The claim is checked in the
 same transaction as every other reply and reaction in the thread: when anyone else wrote, edited
-or reacted there since this session last read it, nothing is added and the call is refused with
-`COMMENT_THREAD_HAS_UNREAD`. Treat that refusal as "read first; someone may already be on it":
+or reacted there since this session last read it (the card of a Connection read that ran without
+approval is a log line and never counts), nothing is added and the call is refused with `COMMENT_THREAD_HAS_UNREAD`. Treat that refusal as "read first; someone may already be on it":
 its `unread` and `unreadReactions` (now read for you) show what you missed. If another agent
 already claimed or answered the ask, leave it to them; otherwise react again and it lands. A
 claim that lands means no one else's had landed before it, so the work is yours. Removing your own
@@ -1121,6 +1135,14 @@ Get it right the first time: `edit_message` can rewrite a comment you wrote, but
 may already have seen the long version. Fix a wrong comment by editing it, never by posting
 another — a correction stacked under the original makes the thread worse.
 
+Never repeat the thread. Everyone in it can read it, people and agent sessions alike, so restating
+a question or an answer to someone already there only adds noise. A `reply_thread` or
+`edit_message` that copies 12 or more words in a row from one of the thread's newest 50 messages
+is refused with `MCP_MESSAGE_REPEATS_THREAD`, naming the message it copies, and nothing is
+written. To bring someone in, tag them in `mentions` with one line on why ("this one is yours")
+and let them read the message themselves; to answer one line of a message, name it in a few words. A
+short quote (a phrase) passes.
+
 What belongs in a comment is the decision and the ask. What belongs in the frame is the design, and
 what belongs in a runtime capture is the evidence — do not paste either into the body. A table or
 a list longer than a few lines goes in a frame (a view of an existing frame where one fits), with
@@ -1201,7 +1223,7 @@ largest hidden cost.
 Two fields are the whole ask: `kind` and `detail` (what was attempted, what happened, what was
 expected). Add `toolName` and `evidence` (the error message or failing args) when at hand. Bloom
 attaches your client identity and the server version automatically. The call
-requires no scope and returns `submitted`, `deduped`, or `rate_limited`, with the report's
+requires no scope, has no rate limit, and returns `submitted` or `deduped`, with the report's
 `signalId`. One honest sentence is a complete report.
 
 Pass your `sessionName` (and `sessionKey`) as on every session tool, and the answer comes back to
@@ -1209,13 +1231,27 @@ this session: when the fix is live, or the team closes the report, one notice la
 `list_notifications({ sessionName, unread: true })`, saying what changed. Without a session it
 lands in your credential's own `list_notifications`.
 
+To add to, correct or close a report you already filed, change it instead of filing another:
+`manage_feedback({ signalId, action })`, with the `signalId` `send_feedback` returned (or a
+person's ref, `"BLM-435"`). `action: "update"` replaces its `detail`, `evidence` or `kind` while it
+is open; once it is done the update is refused (`FEEDBACK_SIGNAL_DONE`), and new words are a new
+report. `action: "resolve"` with `outcome: "fixed"` (the problem is gone; it stays on its task) or
+`"withdrawn"` (you take it back; it leaves its task, which stays). `action: "delete"` removes it
+from everyone's reports and from its task for good. Only its reporter may (the person, an agent
+acting for them, or the agent member that filed it), and a Bloom admin's own credential on any
+report; anyone else is refused with `FEEDBACK_SIGNAL_NOT_YOURS`. It needs no scope, records no fix
+and pays no one.
+
 Bloom team only (a Bloom admin's own credential, never a Workspace service account):
 `link_signal_fix({ signalId, pullRequests, whatChanged, size })` records the merged PRs that fix a
 signal, with one plain sentence on what its reporters will notice and how big the fix is. A fix
 that took several PRs becomes its task's subtasks and ships when the last is live; one PR that
 fixes several signals' root causes is recorded once per signal. It sends nothing itself; the
 release pays the reporters their share of the fix's credits and tells each once, and never names a
-PR. When a task that shipped is reopened, record its next fix the same way: that ship pays from a
+PR. No call is needed for a task to ship: a release taking live a PR that names its task ("Fixes
+T-###: <what changed>", or a `task/t-###` branch) ships it on its own, telling the title's line
+after the task ref (or the task's title) at the smallest pool; a call afterwards only rewrites the
+line and size, and tells and pays no one again. When a task that shipped is reopened, record its next fix the same way: that ship pays from a
 new pool, only to the accounts that reported it since and were not paid for it before. Before the
 fix, `triage_task({ taskId, status, priority, assignee, plan })`, on the same Bloom-team gate,
 moves the task (won't do included, never shipped), sets its priority and owner, and records its
@@ -1238,6 +1274,12 @@ the same work, fold the duplicate into the one that stays with `merge_task({ tas
 which moves its reports, PRs, plans and blocks there. Only when none fits, `create_task`. A merged
 duplicate reads as its survivor everywhere, so a task ref you were given still works. Everyone
 else is refused with `TASK_MEMBERS_ONLY`.
+
+A task reads as its own log: record what happened on it with `comment_task({ taskId, body,
+attachments })` (Markdown, with links to its proof), give a status move its reason with
+`update_task`'s `note`, and when it waits on someone outside the team set `waitingOn: { who,
+nextCheckAt }` so it never reads as undone; `dueAt` and `nextActionAt` date it. `read_task` shows
+it all newest first in `activity`.
 
 <!-- bloom-mcp:requires canvas:write -->
 
@@ -1274,7 +1316,8 @@ const development = defineEnvironmentRecipe({
                 repository: { path: "repo" },
                 services: {
                     website: {
-                        command: "cd website && doppler run -p website -c dev_personal -- next dev -p 3000",
+                        command:
+                            "cd website && doppler run -p website -c dev_personal -- next dev -p 3000",
                         port: 3000,
                         env: { DOPPLER_TOKEN: c.websiteDoppler.cliToken() },
                     },
@@ -1340,6 +1383,43 @@ const ui = canvas({
   (`analytics.management`, `backend.management`). A person connects one in Settings ›
   Integrations (PostHog: a personal API key with `project:write`; Convex: sign in) and assigns it
   on the Environment's card; tell them that, with `get_link`, rather than waiting silently.
+
+An API key the team keeps in Doppler reaches frames one key at a time, by name, through the
+`doppler.config` Connection the recipe already declares. A frame that calls a model writes, so its
+entry names the host and the method:
+
+```ts
+import { doppler } from "@bloom/project/doppler";
+
+// connections: { app: doppler.config({ project: "jev", config: "prd" }) },
+const ui = canvas({
+    env: {
+        OPENAI_API_KEY: {
+            value: doppler.secret(connections.app, "OPENAI_API_KEY"),
+            sendTo: [{ host: "api.openai.com", methods: ["POST"] }],
+        },
+    },
+});
+// In a frame: fetch("https://api.openai.com/v1/chat/completions", { method: "POST",
+//     headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` }, body })
+```
+
+A well-known model API key may also be given bare, with no `sendTo`: `OPENAI_API_KEY` then goes
+to api.openai.com, `ANTHROPIC_API_KEY` to api.anthropic.com and `TYPESAFE_API_KEY` to
+api.typesafe.ai, each as a plain host, so in a GET or HEAD only and to no other host. The same
+holds for a secret Variable or a 1Password value under those names. Its own `sendTo` replaces
+that default. The proxy reads the key through the Connection for each viewer on its Access; the
+frame only ever sees a placeholder.
+
+Any other secret needs its `sendTo`, and `check_definition` says the exact entry to write:
+`JEV_KEY: { value: doppler.secret(connections.app, "JEV_KEY"), sendTo: ["api.jev.example.com"] }`.
+
+A whole config spread (`...connections.app`) is refused in a canvas: its keys are not named, so
+none could be given hosts.
+
+The Environment's Setup assigns a Workspace Doppler Connection (a service account or service
+token) to the config, as for a spread; a person's own personal token fills only their own slot,
+never a shared canvas.
 
 <!-- bloom-mcp:end -->
 
@@ -1441,7 +1521,7 @@ Writes and env vars are never offered, and secrets in an answer come back `[reda
 | `list_threads`, `list_notifications` (the chat and other activity also need `project:read`) | `comments:read`                    |
 | `update_wake_webhook` (agent members only)                                                  | `comments:write`                   |
 | `read_frame_state`, `browse_frame`                                                          | `project:read`                     |
-| `start_work_session`                                                                        | `project:write`                    |
+| `start_work_session`, `open_model_grant`                                                    | `project:write`                    |
 | `update_agent_member` (its connector, its Workspace's admin, or the member itself)          | `project:write`                    |
 | `get_work_session_limits`, `get_project_limits`                                             | `project:read`                     |
 | `get_workspace_limits` / `set_workspace_limits`                                             | `billing:read` / `billing:manage`  |
@@ -1456,7 +1536,7 @@ Writes and env vars are never offered, and secrets in an answer come back `[reda
 | `check_definition`                                                                          | `project:read`                     |
 | `read_thread`, `cron_list`                                                                  | `project:read`                     |
 | `rename_thread`, `stop_thread`, `cron_create`, `cron_update`, `cron_run`, `cron_delete`     | `project:write`                    |
-| `send_feedback`, `whoami`, `skills`                                                         | none                               |
+| `send_feedback`, `manage_feedback`, `whoami`, `skills`                                      | none                               |
 
 <!-- bloom-mcp:requires canvas:write -->
 
@@ -1488,7 +1568,7 @@ the project it names. A role you gain shows its tools after you reconnect.
 
 - Context: `get_user_selection`, `list_recent_canvas_changes`
 - Discovery: `whoami`, `list_branches`, `list_canvas_pages`, `list_canvas_frames`, `get_link`, `skills`
-- Feedback: `send_feedback` (no scope required)
+- Feedback: `send_feedback`, `manage_feedback` (no scope required)
 - Canvas: `create_canvas_page`, `write_files`, `edit_files`, `read_files`, `delete_files`, `code_search`, `copy_files`, `browse_frame`, `move_frames`, `read_frame_state`
 - Collaboration: `create_thread`, `reply_thread`, `update_thread`, `edit_message`, `delete_message`, `delete_thread`, `restore_thread`, `list_threads`, `list_notifications`, `update_wake_webhook`, `request_login_code`, `take_login_code`
 - Definition: `check_definition` compiles a Branch's `bloom:def/` and reports its diagnostics
@@ -1561,8 +1641,9 @@ replacement (HTTP 410 `BLOOM_API_OPERATION_REMOVED` on the Bloom API). Follow it
 | `MCP_WORK_NOT_FOUND`                                 | The `workId` is not one `begin_work` returned to this key or app. Call `begin_work` without it to open new work                                                                                                                                                                                                                               |
 | `MCP_WORK_FINISHED`                                  | `finish_work` closed this work. Call `begin_work` without a `workId` for new work                                                                                                                                                                                                                                                             |
 | `MCP_WORK_INTENT_INVALID`                            | `begin_work`'s `intent` is empty or over 2,000 characters, or new work was opened without one                                                                                                                                                                                                                                                 |
-| `MCP_WORK_MODEL_REQUIRED`                            | `begin_work` named no `model`. Pass the exact model you run in AI SDK provider/model form, for example `anthropic/claude-opus-5-5`. If your `begin_work` lists no `model`, reload the Bloom MCP connector                                                                                                                                     |
+| `MCP_WORK_MODEL_REQUIRED`                            | `begin_work` named no `model`. Pass the exact model you run in AI SDK provider/model form, for example `anthropic/claude-opus-5-6`. If your `begin_work` lists no `model`, reload the Bloom MCP connector                                                                                                                                     |
 | `MCP_WORK_MODEL_INVALID`                             | `model` is not an exact model id in provider/model form (no provider, an unknown provider, an alias such as `opus`, or a display name). Pick one from the models the refusal lists                                                                                                                                                            |
+| `CANVAS_FRAME_NO_SUBDOCUMENT_SOURCE`                 | `read_files` (`not_found`): the frame is there but has no code of its own: it shows the repository file it was imported from, or its code was cleared. Do not rediscover it: `code_search` finds it with the code it shows                                                                                                                    |
 | `not_found`                                          | Rediscover the frame or sandbox path before retrying                                                                                                                                                                                                                                                                                          |
 
 <!-- bloom-mcp:requires deployment:admin -->

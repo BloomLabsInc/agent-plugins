@@ -1,0 +1,13 @@
+{
+    "mcpServers": {
+        "Bloom": {
+            "type": "http",
+            "url": "https://api.bloom.diy/mcp"
+        },
+        "bloom-wake": {
+            "command": "sh",
+            "args": ["./bin/bloom-hook", "codex", "--serve"],
+            "cwd": "./"
+        }
+    }
+}

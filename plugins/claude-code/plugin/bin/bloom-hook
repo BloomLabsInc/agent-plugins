@@ -21,7 +21,7 @@ v=$(tr -d ' \n' <"$here/../cli-version" 2>/dev/null)
 own=$v
 in=
 case " $* " in
-*" --rearm "*) ;;
+*" --rearm "* | *" --serve "*) ;;
 *)
     in=$(cat)
     case "$in" in
@@ -125,6 +125,26 @@ binary() { # the path of the static bloom $1, fetched and checked once; fails wh
     done
     printf '%s\n' "$b"
 }
+# `--serve` is the plugin's local MCP server in Codex (`../codex.mcp.json`, T-3704), which Codex
+# starts with each thread, trusted or not: it checks the plugin's hooks the way `bloom mcp setup codex`
+# does. It talks MCP on stdin and stdout, so the CLI takes this process over. Codex is this server's
+# parent; Desktop's bundled codex is on no PATH, so the CLI is told which binary it is.
+case " $* " in
+*" --serve "*)
+    parent=$(readlink "/proc/$PPID/exe" 2>/dev/null || ps -o comm= -p "$PPID" 2>/dev/null)
+    case "$parent" in /*/codex*) BLOOM_CODEX_BIN=$parent && export BLOOM_CODEX_BIN ;; esac
+    BLOOM_PLUGIN_ROOT=$(dirname -- "$here") && export BLOOM_PLUGIN_ROOT
+    if cli=$(binary "$v"); then
+        exec "$cli" hook "$@" 2>>"$log"
+    elif command -v npx >/dev/null 2>&1; then
+        exec npx -y --prefix "$HOME/.bloom" "@bloom/cli@$v" hook "$@" 2>>"$log"
+    elif [ "$v" != "$own" ] && cli=$(binary "$own"); then
+        exec "$cli" hook "$@" 2>>"$log"
+    fi
+    say "no static bloom $v for this machine and no npx (Node 22) to run @bloom/cli@$v"
+    exit 0
+    ;;
+esac
 if cli=$(binary "$v"); then
     out=$(printf '%s' "$in" | "$cli" hook "$@" 2>>"$log")
     ran=$?
