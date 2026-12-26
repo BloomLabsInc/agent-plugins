@@ -699,8 +699,8 @@ back to check the tree you built.
 A thread is either a **comment thread** pinned to a frame or a **chat Thread** with no place on
 the canvas. One set of tools reads and replies in both:
 
-- Every thread and message tool takes a required `sessionName` (an agent member may omit it to use
-  its own session): the title of the conversation or thread you work in, as its user sees it, for
+- Every thread and message tool takes a required `sessionName` (an agent member or a Bloom run may
+  omit it to use its own session): the title of the conversation or thread you work in, as its user sees it, for
   example `"Darker brand photos"`. Use the same value for the conversation's whole life. People
   see it on your comments, your read receipts and in the @ list, and it is how they tell which
   conversation wrote to them.
@@ -1248,8 +1248,9 @@ signal, with one plain sentence on what its reporters will notice and how big th
 that took several PRs becomes its task's subtasks and ships when the last is live; one PR that
 fixes several signals' root causes is recorded once per signal. It sends nothing itself; the
 release pays the reporters their share of the fix's credits and tells each once, and never names a
-PR. No call is needed for a task to ship: a release taking live a PR that names its task ("Fixes
-T-###: <what changed>", or a `task/t-###` branch) ships it on its own, telling the title's line
+PR. No call is needed for a task to ship: a release taking live a PR that declares its task
+(`Fixes T-###` on its own line in the body, or a title starting "T-###:"; a branch name or a
+parenthetical does not count) ships it on its own, telling the title's line
 after the task ref (or the task's title) at the smallest pool; a call afterwards only rewrites the
 line and size, and tells and pays no one again. When a task that shipped is reopened, record its next fix the same way: that ship pays from a
 new pool, only to the accounts that reported it since and were not paid for it before. Before the
