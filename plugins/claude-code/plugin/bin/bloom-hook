@@ -173,9 +173,10 @@ if [ -n "$raise" ] && [ "$ran" = 0 ]; then
     done
 fi
 # The CLI's one stdout line for the client (Codex's PostToolUse `hookSpecificOutput`, telling the
-# agent something it must know) goes back to the client; anything else on stdout goes to the log.
-printf '%s\n' "$out" | grep '^{"hookSpecificOutput"' | head -n 1
-printf '%s\n' "$out" | grep -v -e '^{"hookSpecificOutput"' -e '^$' >>"$log"
+# agent something it must know, or a `systemMessage`, telling the person) goes back to the client;
+# anything else on stdout goes to the log.
+printf '%s\n' "$out" | grep -e '^{"hookSpecificOutput"' -e '^{"systemMessage"' | head -n 1
+printf '%s\n' "$out" | grep -v -e '^{"hookSpecificOutput"' -e '^{"systemMessage"' -e '^$' >>"$log"
 # `--rearm` is no client's hook call (the waiter, or a person, asks for it): one that armed nothing
 # exits non-zero, with why in ~/.bloom/plugin.log, never a silent 0 (11-19).
 case " $* " in *" --rearm "*) exit "$ran" ;; esac
