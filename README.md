@@ -11,7 +11,13 @@ Bloom listens, with nothing to start in each one.
 | Codex | `codex plugin marketplace add BloomLabsInc/agent-plugins && codex plugin add bloom-wake@bloom` | `codex plugin marketplace upgrade bloom && codex plugin add bloom-wake@bloom` |
 
 `npx @bloom/cli mcp setup claude` and `npx @bloom/cli mcp setup codex` connect Bloom's MCP server
-and install the plugin in one step. Then:
+and install the plugin in one step.
+
+The plain install command leaves auto-update off; `npx @bloom/cli mcp setup claude` turns it on.
+Sessions in the Claude desktop app may still not update by themselves: run the update command above,
+then start a new conversation.
+
+Then:
 
 - **Claude Code** loads a newly installed plugin when a session starts: type `/reload-plugins` in a
   running one, or start a new one.
